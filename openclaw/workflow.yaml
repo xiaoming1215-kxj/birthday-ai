@@ -1,0 +1,50 @@
+# OpenClaw Workflow — Birthday AI Project
+# 自动部署流水线
+
+version: "1.0"
+
+name: birthday-ai-workflow
+
+on:
+  # 当 memories/ 文件夹有变化时自动生成 memories.json
+  watch:
+    paths:
+      - "memories/**"
+
+  # 或手动触发
+  workflow_dispatch: {}
+
+jobs:
+  generate-memories:
+    name: 生成回忆数据
+    steps:
+      - name: 扫描照片并生成 JSON
+        run: npm run generate
+        env:
+          OPENAI_API_KEY: ${OPENAI_API_KEY}
+
+      - name: 检查变更
+        run: |
+          if git status --porcelain | grep -q "generated/memories.json"; then
+            echo "CHANGED=true" >> $GITHUB_ENV
+          fi
+
+      - name: 提交变更
+        if: env.CHANGED == 'true'
+        run: |
+          git add generated/memories.json
+          git commit -m "chore: 自动更新回忆数据 [skip ci]"
+          git push
+
+  deploy:
+    name: 部署到 Vercel
+    needs: [generate-memories]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          vercel-args: "--prod"
